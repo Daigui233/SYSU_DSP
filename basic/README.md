@@ -1,8 +1,8 @@
-﻿# 基础模块
+# 基础模块
 
 ## For Human
 
-已完成 32/64/128 点 FFT、IFFT 独立封装，以及直接线性卷积、短序列快速卷积、重叠相加（OLA）、重叠保留（OLS）。支持实数和复数，统一输出列向量；尚未进行性能评测或接入自适应 CMA。
+已完成 32/64/128 点 FFT、IFFT 独立封装，以及直接线性卷积、短序列快速卷积、重叠相加（OLA）、重叠保留（OLS）。支持实数和复数，统一输出列向量；提供性能评测脚本 `benchmark`，CMA 模块复用本模块的 FFT/IFFT 核心。
 
 在仓库根目录调用，`x32` 为 32 点向量；`x`、`h` 为非空输入及卷积核：
 
@@ -30,6 +30,13 @@ test_ifft_sizes;
 test_convolution;
 ```
 
+性能评测（耗时与复杂度，结果写入 `results/` 的 `benchmark_fft.csv`、`benchmark_conv_fft.csv`、`benchmark_ola_ols.csv` 与 `benchmark.png`）：
+
+```matlab
+addpath('basic/tests');
+benchmark;
+```
+
 MATLAB R2025a Update 1 验证结果如下，阈值为 `1e-12`：
 
 | 验证范围 | 数量 | 最大误差 |
@@ -46,7 +53,7 @@ MATLAB R2025a Update 1 验证结果如下，阈值为 `1e-12`：
 ## For Agent
 
 - 遵循根目录 README；各级 README 保持 `For Human`、`For Agent` 两部分，内容简洁。
-- 保持分层：`fft_plan` 初始化，`fft_butterfly` 共用蝶形，`fft_iterative` / `fft_recursive` 为核心；`ifft_iterative` 用 `conj(FFT(conj(X)))/N` 复用迭代 FFT。固定点数入口只负责形状约定，不重复实现算法。
+- 保持分层：`fft_plan` 初始化，`fft_butterfly` 共用蝶形，`fft_iterative` / `fft_recursive` 为核心；`ifft_iterative` 用 `conj(FFT(conj(X)))/N` 复用迭代 FFT。`fft_iterative` 每层把连续分组 reshape 成矩阵后一次完成整层蝶形，对应硬件的并行分块。固定点数入口只负责形状约定，不重复实现算法。
 - `plan` 按最大点数初始化一次，按层保存 `stage_points`、`stage_weights`、`input_orders`；只计算第四象限，用对称性补齐。实际输入决定使用的层数和排列，计算时不重新生成配置。
 - 通用 FFT/IFFT 输入长度为配置支持的 2 的幂且至少为 2；IFFT 仅归一化一次。卷积的 `fft_points` 同样需受配置支持；短卷积要求 N≥Lx+M−1，OLA/OLS 要求 N≥M，并以 B=N−M+1 分块。
 - `conv_linear` 按反折、移位、相乘求和计算，不取共轭；`conv_fft` 补零后频域相乘。OLA 累加重叠输出，OLS 丢弃前 M−1 点并拼接有效输出，末尾补零输出完整卷积尾部。
